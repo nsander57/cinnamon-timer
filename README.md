@@ -1,0 +1,62 @@
+# Cinnamon Timer
+
+A small floating stopwatch / countdown timer for Linux Mint (Cinnamon) that lives in the panel's system tray.
+
+## Features
+
+- **Count up** (stopwatch) or **count down** (with presets: 1, 5, 10, 15, 25, 30, 60 min, or any h/m/s)
+- Start, pause and reset from the window, the tray menu or by double-clicking the time
+- Small borderless window you can **drag anywhere** on the desktop
+- **Pin** it to stay always on top, or unpin it to behave like a normal window
+- Alarm sound, desktop notification and flashing time when a countdown finishes
+- Shows the running time next to the panel icon (optional)
+- **Settings** window: window width/height, font, text color, background color (with transparency) and the "finished" color
+- Remembers its position and settings between sessions
+
+## Requirements
+
+Linux Mint 21/22 with Cinnamon (other Cinnamon distros should work too). Uses Python 3, GTK 3 and XApp, which are installed by default on Mint. The installer will offer to install them if they're missing:
+
+```
+sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-xapp-1.0
+```
+
+## Install
+
+```bash
+git clone https://github.com/nsander57/cinnamon-timer.git
+cd cinnamon-timer
+./install.sh
+```
+
+This installs the app to `~/.local/bin/cinnamon-timer`, adds **Cinnamon Timer** to the application menu and starts it automatically when you log in. Launch it now from the menu or with:
+
+```bash
+~/.local/bin/cinnamon-timer &
+```
+
+Options:
+
+```bash
+./install.sh --no-autostart   # install without starting at login
+./install.sh --uninstall      # remove (settings are kept)
+```
+
+You can also run it without installing: `./cinnamon-timer.py`
+
+## Usage
+
+| Action | How |
+|---|---|
+| Show / hide the timer | Left-click the panel icon |
+| Start / pause | Middle-click the panel icon, double-click the time, or the ▶ button |
+| Menu (start, reset, mode, countdown time, always on top, settings, quit) | Right-click the panel icon or the timer window |
+| Move the window | Drag it with the left mouse button |
+| Always on top | Pin button, or "Always on top" in the menu |
+| Change size, font, colors | ⚙ button or "Settings…" in the menu |
+
+Settings are saved in `~/.config/cinnamon-timer/config.json`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
