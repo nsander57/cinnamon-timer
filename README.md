@@ -9,6 +9,7 @@ A small floating stopwatch / countdown timer for Linux Mint (Cinnamon) that live
 - Small borderless window you can **drag anywhere** on the desktop
 - **Pin** it to stay always on top, or unpin it to behave like a normal window
 - Alarm sound, desktop notification and flashing time when a countdown finishes
+- **Custom "timer done" sound**: pick any audio file (MP3, OGG, WAV, FLAC, M4A…) in Settings; it's copied into the config folder so it keeps working even if the original is moved
 - Shows the running time next to the panel icon (optional)
 - **Settings** window: window width/height, font, text color, background color (with transparency) and the "finished" color
 - Remembers its position and settings between sessions
@@ -53,9 +54,10 @@ You can also run it without installing: `./cinnamon-timer.py`
 | Menu (start, reset, mode, countdown time, always on top, settings, quit) | Right-click the panel icon or the timer window |
 | Move the window | Drag it with the left mouse button |
 | Always on top | Pin button, or "Always on top" in the menu |
-| Change size, font, colors | ⚙ button or "Settings…" in the menu |
+| Change size, font, colors, alarm sound | ⚙ button or "Settings…" in the menu |
+| Stop a playing alarm | Start, pause or reset the timer (or "Stop" in Settings) |
 
-Settings are saved in `~/.config/cinnamon-timer/config.json`.
+Settings are saved in `~/.config/cinnamon-timer/config.json`; a custom alarm sound is stored next to it as `alarm-sound.<ext>`.
 
 ## License
 

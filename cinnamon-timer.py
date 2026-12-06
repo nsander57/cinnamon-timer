@@ -50,6 +50,7 @@ DEFAULTS = {
     "keep_above": True,
     "mode": "up",  # "up" or "down"
     "countdown_seconds": 300,
+    "alarm_sound": "",  # "" = default system alarm, else path to copied file
     "x": None,
     "y": None,
     "visible": True,
@@ -105,18 +106,56 @@ def format_time(seconds, always_hours=False):
     return f"{m:02d}:{s:02d}"
 
 
-def play_alarm():
-    sound = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+SOUND_BASENAME = "alarm-sound"
+AUDIO_EXTS = (".mp3", ".ogg", ".oga", ".wav", ".flac", ".m4a", ".aac", ".opus", ".wma")
+
+
+def import_sound(src):
+    """Copy a user-chosen sound into the config folder so it keeps working
+    even if the original file is moved or deleted. Returns the new path."""
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    ext = os.path.splitext(src)[1].lower() or ".snd"
+    dest = os.path.join(CONFIG_DIR, SOUND_BASENAME + ext)
+    tmp = dest + ".tmp"
+    shutil.copyfile(src, tmp)
+    remove_imported_sounds()
+    os.replace(tmp, dest)
+    return dest
+
+
+def remove_imported_sounds():
     try:
-        if shutil.which("canberra-gtk-play"):
-            subprocess.Popen(["canberra-gtk-play", "-i", "alarm-clock-elapsed"],
-                             stderr=subprocess.DEVNULL)
-        elif shutil.which("paplay") and os.path.exists(sound):
-            subprocess.Popen(["paplay", sound], stderr=subprocess.DEVNULL)
-        else:
-            Gdk.beep()
+        for name in os.listdir(CONFIG_DIR):
+            if name.startswith(SOUND_BASENAME + ".") and not name.endswith(".tmp"):
+                os.remove(os.path.join(CONFIG_DIR, name))
     except OSError:
-        Gdk.beep()
+        pass
+
+
+def play_alarm(path=""):
+    """Start playing the alarm. Returns the player process (or None)."""
+    devnull = subprocess.DEVNULL
+    try:
+        if path and os.path.isfile(path):
+            # gst-play handles mp3/ogg/wav/flac/m4a...; paplay/canberra as fallback
+            if shutil.which("gst-play-1.0"):
+                return subprocess.Popen(["gst-play-1.0", "--no-interactive", "-q", path],
+                                        stdin=devnull, stdout=devnull, stderr=devnull)
+            if shutil.which("paplay"):
+                return subprocess.Popen(["paplay", path], stdout=devnull, stderr=devnull)
+            if shutil.which("canberra-gtk-play"):
+                return subprocess.Popen(["canberra-gtk-play", "-f", path],
+                                        stdout=devnull, stderr=devnull)
+        sound = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+        if shutil.which("canberra-gtk-play"):
+            return subprocess.Popen(["canberra-gtk-play", "-i", "alarm-clock-elapsed"],
+                                    stdout=devnull, stderr=devnull)
+        if shutil.which("paplay") and os.path.exists(sound):
+            return subprocess.Popen(["paplay", sound], stdout=devnull, stderr=devnull)
+    except OSError:
+        pass
+    Gdk.beep()
+    return None
 
 
 def notify(title, body):
@@ -463,6 +502,24 @@ class SettingsWindow(Gtk.Window):
         self.chk_above = self._check("Always on top", cfg["keep_above"])
         grid.attach(self.chk_above, 0, row, 2, 1); row += 1
 
+        header("Timer done sound")
+        self.sound_label = Gtk.Label(xalign=0)
+        self.sound_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        self.sound_label.set_max_width_chars(28)
+        grid.attach(self.sound_label, 0, row, 2, 1); row += 1
+        sbox = Gtk.Box(spacing=6)
+        choose = Gtk.Button(label="Choose file…")
+        choose.connect("clicked", self.on_choose_sound)
+        self.test_btn = Gtk.Button(label="Test")
+        self.test_btn.connect("clicked", self.on_test_sound)
+        self.default_sound_btn = Gtk.Button(label="Use default")
+        self.default_sound_btn.connect("clicked", lambda *_: self.set_sound(""))
+        for b in (choose, self.test_btn, self.default_sound_btn):
+            sbox.pack_start(b, False, False, 0)
+        grid.attach(sbox, 0, row, 2, 1); row += 1
+        self.update_sound_label()
+        self._poll_id = GLib.timeout_add(300, self.poll_test_button)
+
         bbox = Gtk.Box(spacing=6)
         bbox.set_margin_top(12)
         reset = Gtk.Button(label="Restore defaults")
@@ -514,13 +571,89 @@ class SettingsWindow(Gtk.Window):
         self.chk_hours.set_active(d["always_hours"])
         self.chk_panel.set_active(d["show_in_panel"])
         self.chk_above.set_active(d["keep_above"])
+        self.set_sound("")
         self.on_change()
+
+    # ---- alarm sound ------------------------------------------------------ #
+    def update_sound_label(self):
+        cfg = self.app.cfg
+        path = cfg.get("alarm_sound", "")
+        if path and os.path.isfile(path):
+            name = cfg.get("alarm_sound_name") or os.path.basename(path)
+            self.sound_label.set_text(f"Sound: {name}")
+            self.sound_label.set_tooltip_text(name)
+            self.default_sound_btn.set_sensitive(True)
+        else:
+            self.sound_label.set_text("Sound: default system alarm")
+            self.sound_label.set_tooltip_text(None)
+            self.default_sound_btn.set_sensitive(False)
+
+    def on_choose_sound(self, *_):
+        dlg = Gtk.FileChooserDialog(title="Choose timer done sound", transient_for=self,
+                                    action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.ACCEPT)
+        dlg.set_default_response(Gtk.ResponseType.ACCEPT)
+        f_audio = Gtk.FileFilter()
+        f_audio.set_name("Audio files")
+        f_audio.add_mime_type("audio/*")
+        for ext in AUDIO_EXTS:
+            f_audio.add_pattern("*" + ext)
+            f_audio.add_pattern("*" + ext.upper())
+        dlg.add_filter(f_audio)
+        f_all = Gtk.FileFilter()
+        f_all.set_name("All files")
+        f_all.add_pattern("*")
+        dlg.add_filter(f_all)
+        music = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_MUSIC)
+        if music and os.path.isdir(music):
+            dlg.set_current_folder(music)
+        src = dlg.get_filename() if dlg.run() == Gtk.ResponseType.ACCEPT else None
+        dlg.destroy()
+        if src:
+            self.set_sound(src)
+
+    def set_sound(self, src):
+        self.app.stop_alarm()
+        cfg = self.app.cfg
+        if src:
+            try:
+                cfg["alarm_sound"] = import_sound(src)
+                cfg["alarm_sound_name"] = os.path.basename(src)
+            except OSError as e:
+                err = Gtk.MessageDialog(transient_for=self, modal=True,
+                                        message_type=Gtk.MessageType.ERROR,
+                                        buttons=Gtk.ButtonsType.OK,
+                                        text="Could not use that file")
+                err.format_secondary_text(str(e))
+                err.run()
+                err.destroy()
+                return
+        else:
+            remove_imported_sounds()
+            cfg["alarm_sound"] = ""
+            cfg["alarm_sound_name"] = ""
+        self.app.schedule_save()
+        self.update_sound_label()
+
+    def on_test_sound(self, *_):
+        if self.app.alarm_playing():
+            self.app.stop_alarm()
+        else:
+            self.app.start_alarm()
+        self.poll_test_button()
+
+    def poll_test_button(self):
+        self.test_btn.set_label("Stop" if self.app.alarm_playing() else "Test")
+        return True
 
     def sync_keep_above(self, value):
         if self.chk_above.get_active() != value:
             self.chk_above.set_active(value)
 
     def on_close(self, *_):
+        if self._poll_id:
+            GLib.source_remove(self._poll_id)
+            self._poll_id = 0
         self.app.settings_window = None
         self.destroy()
         return True
@@ -537,6 +670,7 @@ class TimerApp(Gtk.Application):
         self.model = TimerModel(self.cfg["mode"], int(self.cfg["countdown_seconds"]))
         self.window = None
         self.settings_window = None
+        self.alarm_proc = None
         self.tray = None
         self._save_id = 0
         self.flash_off = False
@@ -643,14 +777,33 @@ class TimerApp(Gtk.Application):
 
     # ---- actions ---------------------------------------------------------- #
     def toggle(self):
+        self.stop_alarm()
         self.model.toggle()
         self.refresh()
 
     def reset(self):
+        self.stop_alarm()
         self.model.reset()
         self.refresh()
 
+    def alarm_playing(self):
+        return self.alarm_proc is not None and self.alarm_proc.poll() is None
+
+    def start_alarm(self):
+        self.stop_alarm()
+        self.alarm_proc = play_alarm(self.cfg.get("alarm_sound", ""))
+
+    def stop_alarm(self):
+        if self.alarm_playing():
+            self.alarm_proc.terminate()
+            try:
+                self.alarm_proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                self.alarm_proc.kill()
+        self.alarm_proc = None
+
     def set_mode(self, mode):
+        self.stop_alarm()
         self.model.set_mode(mode)
         self.cfg["mode"] = mode
         self.schedule_save()
@@ -760,6 +913,7 @@ class TimerApp(Gtk.Application):
             if self.window.get_visible():
                 self.cfg["x"], self.cfg["y"] = x, y
         save_config(self.cfg)
+        self.stop_alarm()
         if self.tray is not None and HAVE_XAPP:
             self.tray.set_visible(False)
         self.release()
@@ -768,7 +922,7 @@ class TimerApp(Gtk.Application):
     # ---- periodic --------------------------------------------------------- #
     def on_tick(self):
         if self.model.tick():
-            play_alarm()
+            self.start_alarm()
             notify("Time's up!", f"Countdown of "
                    f"{format_time(self.model.countdown_seconds, True)} finished.")
             self._flash_count = 12
