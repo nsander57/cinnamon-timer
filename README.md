@@ -39,11 +39,34 @@ This installs the app to `~/.local/bin/cinnamon-timer`, adds **Cinnamon Timer** 
 Options:
 
 ```bash
-./install.sh --no-autostart   # install without starting at login
+./install.sh --no-autostart   # don't start at login
+./install.sh --autostart      # start at login
 ./install.sh --uninstall      # remove (settings are kept)
 ```
 
 You can also run it without installing: `./cinnamon-timer.py`
+
+## Updating
+
+Get the latest version and re-run the installer from the folder you cloned:
+
+```bash
+cd cinnamon-timer
+git pull
+./install.sh
+```
+
+That's it:
+
+- If the timer is running, it is **restarted automatically** with the new version.
+- Your **settings, window position and custom alarm sound are kept** (they live in `~/.config/cinnamon-timer/`, which the installer never touches).
+- Your **start-at-login choice is kept** too; use `--autostart` / `--no-autostart` to change it.
+
+If you downloaded a ZIP instead of using `git clone`, download the new ZIP, unpack it, and run `./install.sh` from inside it — the result is the same.
+
+If you run the app straight from the folder (`./cinnamon-timer.py`) instead of installing it, just `git pull`, then quit the timer from its panel menu and start it again.
+
+To check whether an update is available: `git fetch && git status` (it says "behind" when there's something new).
 
 ## Usage
 
